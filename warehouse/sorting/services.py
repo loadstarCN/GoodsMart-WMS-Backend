@@ -373,11 +373,18 @@ class SortingTaskService:
 
         detail = SortingTaskService.get_task_detail(task.id, detail_id)
 
-        expected = data.get('expected_quantities')
-        current = {field: getattr(detail, field) or 0
-                   for field in ('sorted_quantity', 'damage_quantity', 'rejected_quantity')}
-        if expected is not None and expected != current:
-            raise ConflictException('The recorded quantities changed. Reload the sorting task', 17035)
+        if 'expected_quantities' in data:
+            expected = data['expected_quantities']
+            fields = ('sorted_quantity', 'damage_quantity', 'rejected_quantity')
+            if (not isinstance(expected, dict) or set(expected) != set(fields)
+                    or any(type(value) is not int or value < 0 for value in expected.values())):
+                raise BadRequestException('Expected all three original quantities', field='expected_quantities')
+            # The detail may already be in the session from before the task lock.
+            db.session.refresh(detail)
+            current = {key: getattr(detail, key) or 0 for key in fields}
+            if expected != current or ('expected_rejection_reason' in data
+                    and data['expected_rejection_reason'] != (detail.rejection_reason or '')):
+                raise ConflictException('The sorting record changed. Reload the sorting task', 17035)
 
         # 如果要更新 batch_id，必须仍是本任务的批次
         if 'batch_id' in data:

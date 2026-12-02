@@ -164,6 +164,15 @@ sorting_task_input_model = api_ns.model('SortingTaskInput', sorting_task_input_f
 # ---------------------------------------------------------------------------------
 sorting_task_detail_input_fields = generate_input_fields(sorting_task_detail_model)
 sorting_task_detail_input_model = api_ns.model('SortingTaskDetailInput', sorting_task_detail_input_fields)
+sorting_task_detail_update_model = api_ns.model('SortingTaskDetailUpdate', {
+    **sorting_task_detail_input_fields,
+    'goods_id': fields.Integer(description='Leave unchanged when omitted'),
+    'expected_quantities': fields.Nested(api_ns.model('SortingExpectedQuantities', {
+        key: fields.Integer(required=True, min=0)
+        for key in ('sorted_quantity', 'damage_quantity', 'rejected_quantity')
+    }), description='Original quantities. A stale snapshot returns 409 (17035).'),
+    'expected_rejection_reason': fields.String(description='Original reason to compare alongside expected_quantities'),
+})
 
 # ---------------------------------------------------------------------------------
 # 9. 输入模型：创建/更新 SortingBatch

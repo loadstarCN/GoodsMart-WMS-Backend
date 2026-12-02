@@ -13,6 +13,7 @@ def test_sorting_variance_requires_completed_result(client, access_company_admin
         for line in task.asn.details:
             line.actual_quantity = line.quantity
         task.asn.details[0].actual_quantity -= 1
+        task.asn.details[0].rejected_quantity = 1
         db.session.commit()
     assert client.get('/sorting/?has_variance=true', headers=h).json['total'] == 0
     with client.application.app_context():
@@ -25,6 +26,25 @@ def test_sorting_variance_requires_completed_result(client, access_company_admin
     assert result.json['items'][0]['has_variance'] is True
     assert client.get('/sorting/?has_variance=false', headers=h).json['total'] == 0
     assert client.get('/sorting/?has_variance=true&status=pending', headers=h).json['total'] == 0
+
+
+def test_legacy_split_asn_lines_use_one_receipt_difference_per_goods(client, access_company_admin_token):
+    h = headers(access_company_admin_token)
+    with client.application.app_context():
+        task = get_sorting_task()
+        task_id = task.id
+        task.status = 'completed'
+        for line in task.asn.details:
+            line.actual_quantity = line.quantity
+        first = task.asn.details[0]
+        first.actual_quantity += 3
+        db.session.add(ASNDetail(asn_id=task.asn_id, goods_id=first.goods_id, created_by=first.created_by,
+                                 quantity=3, actual_quantity=0))
+        db.session.commit()
+
+    assert client.get(f'/sorting/{task_id}', headers=h).json['has_variance'] is False
+    assert client.get('/sorting/?has_variance=true', headers=h).json['total'] == 0
+    assert client.get('/sorting/?has_variance=false', headers=h).json['items'][0]['id'] == task_id
 
 
 def test_sorting_received_date_includes_whole_warehouse_day(client, access_company_admin_token):

@@ -12,6 +12,7 @@ from .schemas import (
     pagination_model,
     sorting_task_input_model,
     sorting_task_detail_input_model,
+    sorting_task_detail_update_model,
     sorting_batch_input_model,
     sorting_batch_model,
     sorting_monthly_stats_parser
@@ -219,7 +220,7 @@ class SortingTaskDetailItem(Resource):
 
     @permission_required(["all_access","company_all_access","sorting_edit"])
     @warehouse_required()
-    @api_ns.expect(sorting_task_detail_input_model)
+    @api_ns.expect(sorting_task_detail_update_model)
     @api_ns.marshal_with(sorting_task_detail_model)
     def put(self, task_id, detail_id):
         """

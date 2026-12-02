@@ -334,6 +334,36 @@ def test_update_sorting_task_detail(client, access_token):
         assert data['damage_quantity'] == 10
 
 
+def test_edit_rejects_stale_sorting_snapshot(client, access_token):
+    with client.application.app_context():
+        user = get_operator_user()
+        task = _new_sorting_task(1, user.id)
+        SortingTaskService.process_task(task.id, user.id)
+        batch = SortingTaskService.create_batch(task.id, {}, user.id)
+        original = dict(sorted_quantity=10, damage_quantity=2, rejected_quantity=0)
+        detail = SortingTaskService.create_task_detail(task.id, dict(original, goods_id=1, batch_id=batch.id), user.id)
+        url = f'/sorting/{task.id}/details/{detail.id}'
+
+    headers = {'Authorization': f'Bearer {access_token}'}
+    def save(quantity, expected):
+        return client.put(url, headers=headers, json={'sorted_quantity': quantity, 'expected_quantities': expected})
+
+    assert save(11, original).status_code == 200
+    conflict = save(12, original)
+    assert conflict.status_code == 409 and conflict.json['code'] == 17035
+    assert client.get(url, headers=headers).json['sorted_quantity'] == 11
+    assert save(12, {'sorted_quantity': 11}).status_code == 400
+    assert save(12, dict(original, sorted_quantity=11)).status_code == 200
+    rejected = dict(sorted_quantity=11, damage_quantity=2, rejected_quantity=1)
+    assert client.put(url, headers=headers, json=dict(rejected, rejection_reason='Broken seal',
+                      expected_quantities=dict(original, sorted_quantity=12))).status_code == 200
+    reason_edit = dict(rejected, expected_quantities=rejected, expected_rejection_reason='Broken seal')
+    assert client.put(url, headers=headers, json=dict(reason_edit, rejection_reason='Expired')).status_code == 200
+    conflict = client.put(url, headers=headers, json=dict(reason_edit, rejection_reason='Wrong goods'))
+    assert conflict.status_code == 409 and conflict.json['code'] == 17035
+    assert client.get(url, headers=headers).json['rejection_reason'] == 'Expired'
+
+
 def test_delete_sorting_task_detail(client, access_token):
     """
     测试删除 SortingTaskDetail (DELETE /sorting/<task_id>/details/<detail_id>)
